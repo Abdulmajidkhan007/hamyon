@@ -1,0 +1,279 @@
+import type { Currency, ExpenseParseResult } from './money.js';
+import { type DateTokenError, type LocalDate, extractDateToken } from './date-token.js';
+
+const MULTIPLIERS: Record<string, number> = {
+  k: 1_000,
+  ming: 1_000,
+  мин: 1_000,
+  минг: 1_000,
+  тыс: 1_000,
+  тысяч: 1_000,
+  тысячи: 1_000,
+  тысяча: 1_000,
+  mln: 1_000_000,
+  млн: 1_000_000,
+  million: 1_000_000,
+  milion: 1_000_000,
+  mlrd: 1_000_000_000,
+  миллиард: 1_000_000_000,
+};
+
+const CURRENCY_MAP: Record<string, Currency> = {
+  som: 'UZS',
+  "so'm": 'UZS',
+  "so`m": 'UZS',
+  'so‘m': 'UZS',
+  'so’m': 'UZS',
+  'soʻm': 'UZS',
+  uzs: 'UZS',
+  сум: 'UZS',
+  usd: 'USD',
+  dollar: 'USD',
+  доллар: 'USD',
+  '$': 'USD',
+  eur: 'EUR',
+  euro: 'EUR',
+  евро: 'EUR',
+  '€': 'EUR',
+  rub: 'RUB',
+  rubl: 'RUB',
+  рубль: 'RUB',
+  '₽': 'RUB',
+};
+
+// Qiymatlar DEFAULT_CATEGORIES dagi nomlar bilan harfma-harf bir xil bo'lishi
+// shart: API kategoriyani nomi bo'yicha qidiradi.
+// Tartib muhim: birinchi mos kelgan kalit so'z yutadi.
+const CATEGORY_KEYWORDS: Record<string, string> = {
+  // Daromad (faqat "+" bilan yozilganda daromad bo'ladi; API kategoriya turini ham tekshiradi).
+  oylik: 'Oylik',
+  maosh: 'Oylik',
+  zarplata: 'Oylik',
+  avans: 'Oylik',
+  frilans: 'Frilans',
+  freelance: 'Frilans',
+  buyurtma: 'Frilans',
+  ovqat: 'Oziq-ovqat',
+  taom: 'Oziq-ovqat',
+  yeyish: 'Oziq-ovqat',
+  non: 'Oziq-ovqat',
+  "go'sht": 'Oziq-ovqat',
+  gosht: 'Oziq-ovqat',
+  sabzavot: 'Oziq-ovqat',
+  meva: 'Oziq-ovqat',
+  bozor: 'Oziq-ovqat',
+  supermarket: 'Oziq-ovqat',
+  "do'kon": 'Oziq-ovqat',
+  mahsulot: 'Oziq-ovqat',
+  qahva: 'Oziq-ovqat',
+  choy: 'Oziq-ovqat',
+  // "gaz" (Uy-joy) dan oldin turishi shart: "maGAZin" ichida "gaz" bor.
+  magazin: 'Oziq-ovqat',
+  transport: 'Transport',
+  taksi: 'Transport',
+  metro: 'Transport',
+  avtobus: 'Transport',
+  benzin: 'Transport',
+  yoqilg: 'Transport',
+  marshrutka: 'Transport',
+  yandex: 'Transport',
+  uber: 'Transport',
+  telefon: 'Texnologiya',
+  internet: 'Texnologiya',
+  kompyuter: 'Texnologiya',
+  remont: 'Uy-joy',
+  ijara: 'Uy-joy',
+  kvartira: 'Uy-joy',
+  mebel: 'Uy-joy',
+  kommunal: 'Uy-joy',
+  elektr: 'Uy-joy',
+  gaz: 'Uy-joy',
+  suv: 'Uy-joy',
+  uy: 'Uy-joy',
+  kiyim: 'Kiyim-kechak',
+  oyoq: 'Kiyim-kechak',
+  poyabzal: 'Kiyim-kechak',
+  "ko'ylak": 'Kiyim-kechak',
+  kurtka: 'Kiyim-kechak',
+  sumka: 'Kiyim-kechak',
+  sport: 'Sport',
+  gym: 'Sport',
+  dori: "Sog'liq",
+  kasalxona: "Sog'liq",
+  shifoxona: "Sog'liq",
+  klinika: "Sog'liq",
+  shifokor: "Sog'liq",
+  "o'qish": "Ta'lim",
+  oqish: "Ta'lim",
+  kurs: "Ta'lim",
+  kitob: "Ta'lim",
+  "ta'lim": "Ta'lim",
+  talim: "Ta'lim",
+  dars: "Ta'lim",
+  repetitor: "Ta'lim",
+  maktab: "Ta'lim",
+  kino: "Ko'ngilochar",
+  teatr: "Ko'ngilochar",
+  konsert: "Ko'ngilochar",
+  restoran: "Ko'ngilochar",
+  cafe: "Ko'ngilochar",
+  kafe: "Ko'ngilochar",
+  sayohat: 'Sayohat',
+  "sovg'a": "Sovg'a",
+  sovga: "Sovg'a",
+};
+
+// Uzunrog'i oldin: "минг" "мин" dan, "тысяч" "тыс" dan oldin turmasa, regex
+// qisqasini olib qolardi va "10 тысяч такси" 10 so'm deb yozilardi.
+// Oxiridagi (?![\\p{L}]) — "k" "kitob" ning boshini ko'paytiruvchi deb olmasin.
+const MULT = '(?:mlrd|миллиард|million|milion|mln|млн|тысячи|тысяча|тысяч|тыс|минг|мин|ming|k)(?![\\p{L}])';
+// Apostrof turlari: ' ` ‘ ’ ʻ — telefon klaviaturalari har xil belgi qo'yadi.
+const CUR = "so['`‘’ʻ]?m|uzs|usd|dollar|доллар|\\$|eur|euro|евро|€|rub|rubl|рубль|₽|сум";
+const NUM = '\\d[\\d\\s,.]*';
+
+// Summa valyuta va ko'paytiruvchisiz yozilganda (boshida ham, oxirida ham)
+// shundan kichik son xarajat hisoblanmaydi: guruhdagi "soat 5", "xona 12" kabi gaplar yozilib
+// qolmasin. 500 so'mdan kichik xarajat amalda bo'lmaydi.
+const MIN_BARE_TRAILING_AMOUNT = 500;
+
+/**
+ * "1,5" -> 1.5 (o'nlik), "1,500,000" / "15 000" -> 1500000 (minglik ajratgich).
+ * Avval vergul butunlay o'chirilardi va "1,5 mln" 15 mln bo'lib qolardi.
+ */
+function parseNumber(raw: string): number {
+  const s = raw.replace(/\s/g, '');
+  if (/^\d{1,3}([.,]\d{3})+$/.test(s)) return parseFloat(s.replace(/[.,]/g, ''));
+  return parseFloat(s.replace(',', '.'));
+}
+
+function build(
+  rawAmount: string,
+  multiplierKey: string | undefined,
+  currencyKey: string | undefined,
+  description: string,
+): ExpenseParseResult | null {
+  let amount = parseNumber(rawAmount);
+  if (isNaN(amount)) return null;
+
+  const mult = multiplierKey?.toLowerCase();
+  if (mult && MULTIPLIERS[mult]) amount *= MULTIPLIERS[mult];
+  if (amount <= 0) return null;
+
+  const cur = currencyKey?.toLowerCase();
+  const currency: Currency = cur && CURRENCY_MAP[cur] ? CURRENCY_MAP[cur] : 'UZS';
+
+  const desc = description.trim().replace(/\s+(uchun|ga)$/i, '').trim();
+  if (!desc) return null;
+  // "10 ming" — izoh emas, ko'paytiruvchi: regex uni tashlab ketsa 10 so'm
+  // "ming" nomli xarajat yozilardi.
+  if (new RegExp(`^(?:${MULT}|${CUR})$`, 'iu').test(desc)) return null;
+
+  return { amount, currency, description: desc, categoryHint: detectCategory(desc) };
+}
+
+export type QuickEntryKind = 'expense' | 'income';
+
+export interface TransactionParseResult extends ExpenseParseResult {
+  kind: QuickEntryKind;
+}
+
+// Boshidagi ishora: "- 10 ming taksiga" — xarajat, "+ 5 mln oylik" — daromad.
+// Telefonlar "-" o'rniga tire (–, —) yoki minus (−) qo'yadi.
+const SIGN_RE = /^([-−–—+])\s*(?=\d)/;
+
+/**
+ * Tezkor kiritish: istalgan xabardan tranzaksiya. Ishora bo'lmasa — xarajat
+ * (eski xatti-harakat). Daromad faqat aniq "+" bilan — tasodifiy son daromad
+ * bo'lib qolmasin.
+ */
+export function parseTransactionText(text: string): TransactionParseResult | null {
+  const trimmed = text.trim();
+  const sign = trimmed.match(SIGN_RE);
+  const kind: QuickEntryKind = sign && sign[1] === '+' ? 'income' : 'expense';
+  const parsed = parseAmountAndDescription(sign ? trimmed.slice(sign[0].length) : trimmed);
+  return parsed ? { kind, ...parsed } : null;
+}
+
+/** Faqat xarajat (bazada daromad turi hali yo'q). "+" bilan yozilgan matn — null. */
+export function parseExpenseText(text: string): ExpenseParseResult | null {
+  const r = parseTransactionText(text);
+  if (!r || r.kind !== 'expense') return null;
+  const { kind: _kind, ...expense } = r;
+  return expense;
+}
+
+function parseAmountAndDescription(text: string): ExpenseParseResult | null {
+  const t = text.toLowerCase().trim();
+
+  // 1) Summa boshida: "500000 so'm ovqatga", "2 mln remontga", "50k non"
+  const lead = t.match(new RegExp(`^(${NUM})\\s*(${MULT})?\\s*(${CUR})?\\s+(.+)$`, 'iu'));
+  if (lead?.[1] && lead[4]) {
+    const bare = !lead[2] && !lead[3];
+    const r = build(lead[1], lead[2], lead[3], lead[4]);
+    // Boshida ham xuddi oxiridagi kabi: "3 kishi keladi" 3 so'mlik xarajat emas.
+    if (r && !(bare && r.amount < MIN_BARE_TRAILING_AMOUNT)) return r;
+  }
+
+  // 2) Summa oxirida: "taksi 15000", "remont uchun 2 mln", "kitob 10$"
+  const trail = t.match(new RegExp(`^(.*?\\D)\\s*(${NUM})\\s*(${MULT})?\\s*(${CUR})?$`, 'iu'));
+  if (trail?.[1] && trail[2]) {
+    const bare = !trail[3] && !trail[4];
+    const r = build(trail[2], trail[3], trail[4], trail[1]);
+    if (r && !(bare && r.amount < MIN_BARE_TRAILING_AMOUNT)) return r;
+  }
+
+  return null;
+}
+
+function detectCategory(description: string): string | undefined {
+  const lower = description.toLowerCase();
+  for (const [keyword, category] of Object.entries(CATEGORY_KEYWORDS)) {
+    if (lower.includes(keyword)) return category;
+  }
+  return undefined;
+}
+
+export interface QuickEntryResult extends TransactionParseResult {
+  /** Matnda sana ko'rsatilgan bo'lsa ("kecha", "12.10"); aks holda null — hozir. */
+  date: LocalDate | null;
+}
+
+export type QuickEntryParse =
+  | { ok: true; entry: QuickEntryResult }
+  | { ok: false; error: DateTokenError }
+  | null;
+
+/**
+ * Tezkor kiritish: ishora + summa + izoh + ixtiyoriy sana. Sana so'zi summadan
+ * oldin ajratiladi — aks holda "12.10 non 8000" dagi 12.10 summa bo'lib qolardi.
+ * Sanali talqin summa topmasa, matn sanasiz qayta tekshiriladi ("kecha" so'zi
+ * izohning o'zi bo'lishi mumkin emas, lekin "12.10" summa bo'lishi mumkin).
+ */
+export function parseQuickEntry(text: string, today: LocalDate): QuickEntryParse {
+  const token = extractDateToken(text.trim(), today);
+  if (token.date || token.error) {
+    const parsed = parseTransactionText(token.text);
+    if (parsed) {
+      return token.error ? { ok: false, error: token.error } : { ok: true, entry: { ...parsed, date: token.date } };
+    }
+  }
+  const plain = parseTransactionText(text);
+  return plain ? { ok: true, entry: { ...plain, date: null } } : null;
+}
+
+/**
+ * "Humo 1,5 mln" → { name: "Humo", amount: 1500000 }. Hisob qo'shishda
+ * boshlang'ich balans uchun. Nom harf registri saqlanadi (parser kichik
+ * harfga o'tkazadi — hisob nomi uchun bu yaramaydi).
+ */
+export function splitTrailingAmount(text: string): { rest: string; amount: number | null } {
+  const t = text.trim();
+  const m = t.match(new RegExp(`^(.*?)\\s+(-?${NUM})\\s*(${MULT})?\\s*(?:${CUR})?$`, 'iu'));
+  if (!m?.[1] || !m[2]) return { rest: t, amount: null };
+  const negative = m[2].startsWith('-');
+  let amount = parseNumber(negative ? m[2].slice(1) : m[2]);
+  if (isNaN(amount)) return { rest: t, amount: null };
+  const mult = m[3]?.toLowerCase();
+  if (mult && MULTIPLIERS[mult]) amount *= MULTIPLIERS[mult];
+  return { rest: m[1].trim(), amount: negative ? -amount : amount };
+}
