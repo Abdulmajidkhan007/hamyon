@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+
+/* Qorong'i rejim <html class="dark"> orqali (foydalanuvchi tanlovi + tizim sozlamasi). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantik ranglar: komponentlar xom hex emas, shu tokenlarni ishlatadi. */
+@theme {
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-income: var(--income);
+  --color-expense: var(--expense);
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+:root {
+  --surface: #f6f7f9;
+  --card: #ffffff;
+  --muted: #f1f3f5;
+  --border: #e4e7ec;
+  --fg: #101828;
+  --fg-muted: #667085;
+  --income: #059669;
+  --expense: #dc2626;
+  color-scheme: light;
+}
+
+.dark {
+  --surface: #0b0f14;
+  --card: #121821;
+  --muted: #1a222d;
+  --border: #253041;
+  --fg: #e6e9ee;
+  --fg-muted: #94a3b8;
+  --income: #34d399;
+  --expense: #f87171;
+  color-scheme: dark;
+}
+
+/* Takrorlanadigan UI bloklari. */
+@utility card {
+  @apply rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-5;
+}
+@utility input {
+  @apply w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-fg outline-none transition
+    placeholder:text-fg-muted focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-fg;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition
+    focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500 disabled:cursor-not-allowed disabled:opacity-60;
+}
+@utility btn-primary {
+  @apply btn bg-brand-600 text-white hover:bg-brand-700;
+}
+@utility btn-ghost {
+  @apply btn text-fg hover:bg-muted;
+}
+@utility btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-700;
+}

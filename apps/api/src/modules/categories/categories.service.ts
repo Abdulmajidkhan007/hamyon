@@ -11,7 +11,7 @@ export class CategoriesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(userId: string): Promise<CategoryDto[]> {
-    const rows = await this.prisma.category.findMany({ where: { userId }, orderBy: [{ kind: 'asc' }, { createdAt: 'asc' }] });
+    const rows = await this.prisma.category.findMany({ where: { userId }, orderBy: [{ kind: 'asc' }, { name: 'asc' }] });
     return rows.map(toDto);
   }
 
