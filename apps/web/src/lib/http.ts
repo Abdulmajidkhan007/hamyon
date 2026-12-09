@@ -107,3 +107,13 @@ export async function http<T>(path: string, opts: RequestOptions = {}): Promise<
 export async function httpBlob(path: string, query?: Query): Promise<Blob> {
   return (await fetchWithAuth(path, { query })).blob();
 }
+
+/** API ishlayaptimi (GitLab Pages'dagi statik demo uchun — server ulanmagan bo'lishi mumkin). */
+export async function isApiReachable(): Promise<boolean> {
+  try {
+    const res = await fetch(buildUrl('/health'), { signal: AbortSignal.timeout(5000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

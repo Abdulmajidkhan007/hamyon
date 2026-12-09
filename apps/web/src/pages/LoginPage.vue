@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { loginSchema } from '@hamyon/shared';
-import { reactive, ref } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useErrorMessage } from '@/composables/useErrorMessage';
 import { useFormErrors } from '@/composables/useFormErrors';
+import { isApiReachable } from '@/lib/http';
 import { useAuthStore } from '@/stores/auth';
 
 const auth = useAuthStore();
@@ -16,6 +17,8 @@ const { errors, validate } = useFormErrors(loginSchema);
 const form = reactive({ email: '', password: '' });
 const pending = ref(false);
 const serverError = ref<string | null>(route.query.expired ? 'expired' : null);
+const apiDown = ref(false);
+onMounted(async () => (apiDown.value = !(await isApiReachable())));
 
 async function submit(): Promise<void> {
   const data = validate(form);
@@ -40,6 +43,9 @@ async function submit(): Promise<void> {
       <h1 class="text-2xl font-bold">{{ $t('auth.login') }}</h1>
       <p class="mt-1 mb-6 text-sm text-fg-muted">{{ $t('app.tagline') }}</p>
 
+      <p v-if="apiDown" class="mb-4 rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400" role="status">
+        {{ $t('auth.apiDown') }}
+      </p>
       <p v-if="serverError" class="mb-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-expense" role="alert">
         {{ serverError === 'expired' ? $t('auth.sessionExpired') : serverError }}
       </p>

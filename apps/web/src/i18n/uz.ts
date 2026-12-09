@@ -38,6 +38,7 @@ export const uz = {
     haveAccount: 'Akkauntingiz bormi?',
     invalid_credentials: "Email yoki parol noto'g'ri",
     email_taken: "Bu email allaqachon ro'yxatdan o'tgan",
+    apiDown: "Server hozir ulanmagan. Lokal ishga tushirish — README (docker compose up).",
     sessionExpired: 'Sessiya tugadi, qayta kiring',
   },
   kind: { income: 'Daromad', expense: 'Xarajat', transfer: "O'tkazma" },

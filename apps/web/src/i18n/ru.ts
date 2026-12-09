@@ -40,6 +40,7 @@ export const ru: Messages = {
     haveAccount: 'Уже есть аккаунт?',
     invalid_credentials: 'Неверный email или пароль',
     email_taken: 'Этот email уже зарегистрирован',
+    apiDown: 'Сервер сейчас недоступен. Локальный запуск — см. README (docker compose up).',
     sessionExpired: 'Сессия истекла, войдите снова',
   },
   kind: { income: 'Доход', expense: 'Расход', transfer: 'Перевод' },

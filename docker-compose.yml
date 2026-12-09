@@ -1,0 +1,32 @@
+# Lokal ishga tushirish: JWT_ACCESS_SECRET va JWT_REFRESH_SECRET ni .env ga yozing
+# (namuna — .env.example), keyin: docker compose up --build → http://localhost:8080
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: hamyon
+      POSTGRES_PASSWORD: hamyon
+      POSTGRES_DB: hamyon
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U hamyon']
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      DATABASE_URL: postgresql://hamyon:hamyon@db:5432/hamyon
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set in .env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set in .env}
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports: ['8080:80']
+    depends_on: [api]
+
+volumes:
+  pgdata:

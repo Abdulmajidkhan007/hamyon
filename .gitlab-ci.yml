@@ -1,0 +1,90 @@
+# Hamyon CI: lint → typecheck → unit → e2e (PostgreSQL) → build → GitLab Pages.
+default:
+  image: node:26-alpine
+  interruptible: true
+  cache:
+    key:
+      files: [package-lock.json]
+    paths: [.npm/]
+  before_script:
+    - npm ci --cache .npm --prefer-offline --no-audit --no-fund
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+stages: [check, test, build, deploy]
+
+lint-typecheck:
+  stage: check
+  script:
+    - npx turbo run lint typecheck
+
+unit:
+  stage: test
+  script:
+    - npx turbo run test
+
+e2e:
+  stage: test
+  services:
+    - name: postgres:18-alpine
+      alias: db
+  variables:
+    POSTGRES_USER: hamyon
+    POSTGRES_PASSWORD: hamyon
+    POSTGRES_DB: hamyon_test
+    DATABASE_URL: postgresql://hamyon:hamyon@db:5432/hamyon_test
+    # Faqat test uchun — haqiqiy sir emas.
+    JWT_ACCESS_SECRET: ci-access-secret-not-for-production-use
+    JWT_REFRESH_SECRET: ci-refresh-secret-not-for-production-use
+  script:
+    - npx turbo run test:e2e --filter=@hamyon/api
+
+audit:
+  stage: test
+  script:
+    - npm audit --omit=dev --audit-level=high
+  allow_failure: true
+
+build:
+  stage: build
+  variables:
+    BASE_PATH: /$CI_PROJECT_NAME/
+  script:
+    - npx turbo run build
+    # GitLab Pages SPA: noma'lum yo'l 404.html ga tushadi — u ham ilovani ochsin.
+    - cp apps/web/dist/index.html apps/web/dist/404.html
+  artifacts:
+    paths: [apps/web/dist, apps/api/dist]
+    expire_in: 1 week
+
+docker-images:
+  stage: build
+  image: docker:28
+  services: [docker:28-dind]
+  variables:
+    DOCKER_TLS_CERTDIR: /certs
+  before_script: []
+  cache: []
+  script:
+    - docker build -f apps/api/Dockerfile -t hamyon-api .
+    - docker build -f apps/web/Dockerfile -t hamyon-web .
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - changes: ['**/Dockerfile', package-lock.json, apps/web/nginx.conf]
+
+pages:
+  stage: deploy
+  before_script: []
+  cache: []
+  needs: [build]
+  script:
+    - mv apps/web/dist public
+  artifacts:
+    paths: [public]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
