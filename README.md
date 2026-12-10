@@ -1,5 +1,7 @@
 # Hamyon
 
+> Asosiy repo: [gitlab.com/AbdulmajidSharipov/hamyon](https://gitlab.com/AbdulmajidSharipov/hamyon). GitHub'dagi nusxa — mirror.
+
 Shaxsiy moliya ilovasi: daromad, xarajat, hamyonlar, oylik budjet va hisobotlar.
 O'zbek va rus tilida, yorug' va qorong'i mavzu, telefon/planshet/kompyuterga moslashgan.
 
@@ -108,4 +110,5 @@ Hali yo'q / cheklovlar:
 
 ## Litsenziya
 
-[MIT](LICENSE)
+© 2026 Abdulmajid Sharipov. All rights reserved — kod faqat ko'rish va baholash uchun;
+nusxalash, o'zgartirish va tijoratda ishlatish yozma ruxsatsiz taqiqlanadi. Batafsil: [LICENSE](LICENSE).
